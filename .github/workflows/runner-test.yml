@@ -1,0 +1,24 @@
+
+name: Self Hosted Runner Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  runner-test:
+    name: Verify EC2 Runner
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify runner
+        run: |
+          echo "GitHub Actions runner is working!"
+          echo "Hostname:"
+          hostname
+          echo "Operating system:"
+          uname -a
+          echo "Current user:"
+          whoami
