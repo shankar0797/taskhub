@@ -1,0 +1,100 @@
+name: TaskHub Backend CI-CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "application/backend/**"
+      - ".github/workflows/backend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-push:
+    name: Test, Scan and Push Backend
+    runs-on: [self-hosted, Linux, X64]
+
+    env:
+      AWS_REGION: ap-southeast-2
+      ECR_REPOSITORY: taskhub-backend
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: application/backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+
+      - name: Run tests
+        working-directory: application/backend
+        run: |
+          if [ -d tests ]; then
+            python -m pytest tests -v
+          else
+            echo "No tests directory found"
+          fi
+
+      - name: Install Trivy
+        run: |
+          if ! command -v trivy >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y wget apt-transport-https gnupg
+            wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+              | sudo gpg --dearmor -o /usr/share/keyrings/trivy.gpg
+            echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main" \
+              | sudo tee /etc/apt/sources.list.d/trivy.list
+            sudo apt-get update
+            sudo apt-get install -y trivy
+          fi
+
+      - name: Filesystem security scan
+        run: |
+          trivy fs --scanners vuln,secret,misconfig \
+            --exit-code 0 --severity HIGH,CRITICAL application/backend
+
+      - name: Configure ECR
+        id: ecr
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          echo "registry=${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Login to Amazon ECR
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin \
+              "${{ steps.ecr.outputs.registry }}"
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}" \
+            -f application/backend/Dockerfile \
+            application/backend
+
+      - name: Scan Docker image
+        run: |
+          trivy image --scanners vuln,secret \
+            --exit-code 0 --severity HIGH,CRITICAL \
+            "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}"
+
+      - name: Push image to ECR
+        run: |
+          docker push \
+            "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}"
+
+      - name: Display published image
+        run: |
+          echo "Published image:"
+          echo "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}"
