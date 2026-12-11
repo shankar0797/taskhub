@@ -12,13 +12,19 @@ permissions:
   contents: read
 
 jobs:
-  build-and-push:
-    name: Test, Scan and Push Backend
+  build-and-deploy:
+    name: Test, Scan, Build, Push and Deploy
     runs-on: [self-hosted, Linux, X64]
 
     env:
       AWS_REGION: ap-southeast-2
+      AWS_ACCOUNT_ID: "718468743206"
       ECR_REPOSITORY: taskhub-backend
+      ECS_CLUSTER: taskhub-dev-cluster
+      ECS_SERVICE: taskhub-dev-backend
+      TASK_FAMILY: taskhub-dev-backend
+      CONTAINER_NAME: backend
+      ALB_URL: http://taskhub-dev-alb-242762208.ap-southeast-2.elb.amazonaws.com
 
     steps:
       - name: Checkout source
@@ -63,23 +69,23 @@ jobs:
           trivy fs --scanners vuln,secret,misconfig \
             --exit-code 0 --severity HIGH,CRITICAL application/backend
 
-      - name: Configure ECR
-        id: ecr
+      - name: Configure AWS and image
+        id: image
         run: |
           ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
           echo "registry=${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com" >> "$GITHUB_OUTPUT"
-          echo "image_tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Login to Amazon ECR
         run: |
           aws ecr get-login-password --region "$AWS_REGION" \
             | docker login --username AWS --password-stdin \
-              "${{ steps.ecr.outputs.registry }}"
+              "${{ steps.image.outputs.registry }}"
 
       - name: Build Docker image
         run: |
           docker build \
-            -t "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}" \
+            -t "${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}" \
             -f application/backend/Dockerfile \
             application/backend
 
@@ -87,14 +93,84 @@ jobs:
         run: |
           trivy image --scanners vuln,secret \
             --exit-code 0 --severity HIGH,CRITICAL \
-            "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}"
+            "${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
 
       - name: Push image to ECR
         run: |
           docker push \
-            "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}"
+            "${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
 
-      - name: Display published image
+      - name: Create updated task definition
         run: |
-          echo "Published image:"
-          echo "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.ecr.outputs.image_tag }}"
+          IMAGE="${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
+
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_FAMILY" \
+            --region "$AWS_REGION" \
+            --query taskDefinition \
+            > task-definition.json
+
+          jq --arg IMAGE "$IMAGE" --arg NAME "$CONTAINER_NAME" '
+            del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy,
+              .deregisteredAt
+            )
+            | .containerDefinitions |= map(
+                if .name == $NAME then .image = $IMAGE else . end
+              )
+          ' task-definition.json > task-definition-updated.json
+
+          jq -e --arg NAME "$CONTAINER_NAME" \
+            '.containerDefinitions | any(.name == $NAME)' \
+            task-definition-updated.json
+
+      - name: Register new ECS task definition
+        id: task
+        run: |
+          TASK_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://task-definition-updated.json \
+            --region "$AWS_REGION" \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "task_arn=$TASK_ARN" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to ECS
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "${{ steps.task.outputs.task_arn }}" \
+            --region "$AWS_REGION"
+
+      - name: Wait for ECS deployment
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --region "$AWS_REGION"
+
+      - name: Verify ALB health
+        run: |
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent "$ALB_URL/health"; then
+              echo "Backend deployment health check passed."
+              exit 0
+            fi
+            echo "Waiting for backend health check..."
+            sleep 10
+          done
+
+          echo "Backend health check failed."
+          exit 1
+
+      - name: Deployment summary
+        run: |
+          echo "Backend image deployed: ${{ steps.image.outputs.tag }}"
+          echo "ECS service: $ECS_SERVICE"
