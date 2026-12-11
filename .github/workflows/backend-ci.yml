@@ -67,6 +67,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           args: >
+            -X
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
 
