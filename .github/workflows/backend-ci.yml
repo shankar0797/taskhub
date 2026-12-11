@@ -1,4 +1,4 @@
-name: TaskHub Backend CI-CD
+\name: TaskHub Backend CI-CD
 
 on:
   push:
@@ -65,7 +65,7 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_SCANNER_JAVA_OPTS: "-Xmx768m"o
+          SONAR_SCANNER_JAVA_OPTS: "-Xmx768m"
         with:
           args: >
             -X
