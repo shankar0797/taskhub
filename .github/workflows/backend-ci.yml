@@ -1,4 +1,4 @@
-\name: TaskHub Backend CI-CD
+name: TaskHub Backend CI-CD
 
 on:
   push:
