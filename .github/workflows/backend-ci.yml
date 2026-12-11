@@ -65,6 +65,7 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_SCANNER_JAVA_OPTS: "-Xmx768m"o
         with:
           args: >
             -X
