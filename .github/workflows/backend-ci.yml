@@ -115,6 +115,48 @@ jobs:
           trivy image --scanners vuln,secret \
             --exit-code 0 --severity HIGH,CRITICAL \
             "${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
+      
+      - name: Install Syft
+        run: |
+          if ! command -v syft >/dev/null 2>&1; then
+            curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh \
+              | sudo sh -s -- -b /usr/local/bin
+          fi
+          syft version
+
+      - name: Generate Backend SBOM
+        run: |
+          IMAGE="${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
+          syft "$IMAGE" -o cyclonedx-json=backend-sbom.cdx.json
+          test -s backend-sbom.cdx.json
+
+      - name: Upload Backend SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskhub-backend-sbom
+          path: backend-sbom.cdx.json
+          retention-days: 30
+
+      - name: Install Syft
+        run: |
+          if ! command -v syft >/dev/null 2>&1; then
+            curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh \
+              | sudo sh -s -- -b /usr/local/bin
+          fi
+          syft version
+
+      - name: Generate Backend SBOM
+        run: |
+          IMAGE="${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
+          syft "$IMAGE" -o cyclonedx-json=backend-sbom.cdx.json
+          test -s backend-sbom.cdx.json
+
+      - name: Upload Backend SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskhub-backend-sbom
+          path: backend-sbom.cdx.json
+          retention-days: 30
 
       - name: Push image to ECR
         run: |
