@@ -1,0 +1,156 @@
+name: TaskHub Frontend CI-CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "application/frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    name: Scan, Build and Deploy Frontend
+    runs-on: [self-hosted, Linux, X64]
+
+    env:
+      AWS_REGION: ap-southeast-2
+      ECR_REPOSITORY: taskhub-frontend
+      ECS_CLUSTER: taskhub-dev-cluster
+      ECS_SERVICE: taskhub-dev-frontend
+      TASK_FAMILY: taskhub-dev-frontend
+      CONTAINER_NAME: frontend
+      ALB_URL: http://taskhub-dev-alb-242762208.ap-southeast-2.elb.amazonaws.com
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure AWS and image
+        id: image
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+
+          echo "registry=$REGISTRY" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Trivy
+        run: |
+          if ! command -v trivy >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y wget apt-transport-https gnupg
+            wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+              | sudo gpg --dearmor -o /usr/share/keyrings/trivy.gpg
+            echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main" \
+              | sudo tee /etc/apt/sources.list.d/trivy.list
+            sudo apt-get update
+            sudo apt-get install -y trivy
+          fi
+
+      - name: Frontend filesystem security scan
+        run: |
+          trivy fs --scanners vuln,secret,misconfig \
+            --exit-code 0 --severity HIGH,CRITICAL application/frontend
+
+      - name: Login to Amazon ECR
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin \
+              "${{ steps.image.outputs.registry }}"
+
+      - name: Build frontend Docker image
+        run: |
+          docker build \
+            -t "${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}" \
+            -f application/frontend/Dockerfile \
+            application/frontend
+
+      - name: Scan frontend Docker image
+        run: |
+          trivy image --scanners vuln,secret \
+            --exit-code 0 --severity HIGH,CRITICAL \
+            "${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
+
+      - name: Push frontend image to ECR
+        run: |
+          docker push \
+            "${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
+
+      - name: Create updated task definition
+        run: |
+          IMAGE="${{ steps.image.outputs.registry }}/${ECR_REPOSITORY}:${{ steps.image.outputs.tag }}"
+
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_FAMILY" \
+            --region "$AWS_REGION" \
+            --query taskDefinition \
+            > task-definition.json
+
+          jq --arg IMAGE "$IMAGE" --arg NAME "$CONTAINER_NAME" '
+            del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy,
+              .deregisteredAt
+            )
+            | .containerDefinitions |= map(
+                if .name == $NAME then .image = $IMAGE else . end
+              )
+          ' task-definition.json > task-definition-updated.json
+
+          jq -e --arg NAME "$CONTAINER_NAME" \
+            '.containerDefinitions | any(.name == $NAME)' \
+            task-definition-updated.json
+
+      - name: Register new ECS task definition
+        id: task
+        run: |
+          TASK_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://task-definition-updated.json \
+            --region "$AWS_REGION" \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "task_arn=$TASK_ARN" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy frontend to ECS
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "${{ steps.task.outputs.task_arn }}" \
+            --region "$AWS_REGION"
+
+      - name: Wait for ECS deployment
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --region "$AWS_REGION"
+
+      - name: Verify frontend deployment
+        run: |
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent "$ALB_URL/"; then
+              echo "Frontend deployment health check passed."
+              exit 0
+            fi
+            echo "Waiting for frontend health check..."
+            sleep 10
+          done
+
+          echo "Frontend health check failed."
+          exit 1
+
+      - name: Deployment summary
+        run: |
+          echo "Frontend image deployed: ${{ steps.image.outputs.tag }}"
+          echo "ECS service: $ECS_SERVICE"
