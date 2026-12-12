@@ -14,6 +14,11 @@ variable "backend_image_tag" {
   type        = string
 }
 
+variable "frontend_image_tag" {
+  description = "Frontend ECR image tag"
+  type        = string
+}
+
 variable "backend_secret_arn" {
   description = "Secrets Manager ARN containing backend environment variables"
   type        = string
@@ -29,7 +34,17 @@ variable "backend_security_group_id" {
   type        = string
 }
 
+variable "frontend_security_group_id" {
+  description = "Frontend ECS task security group"
+  type        = string
+}
+
 variable "backend_target_group_arn" {
   description = "ALB backend target group ARN"
+  type        = string
+}
+
+variable "frontend_target_group_arn" {
+  description = "ALB frontend target group ARN"
   type        = string
 }
