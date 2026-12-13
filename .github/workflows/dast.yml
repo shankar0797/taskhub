@@ -1,0 +1,60 @@
+name: TaskHub OWASP ZAP DAST
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dast-scan:
+    name: OWASP ZAP Baseline Scan
+    runs-on: [self-hosted, Linux, X64]
+
+    env:
+      ALB_URL: http://taskhub-dev-alb-242762208.ap-southeast-2.elb.amazonaws.com
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Verify application availability
+        run: |
+          curl --fail --retry 6 --retry-delay 10 "$ALB_URL/"
+          curl --fail --retry 6 --retry-delay 10 "$ALB_URL/health"
+
+      - name: Pull OWASP ZAP image
+        run: docker pull ghcr.io/zaproxy/zaproxy:stable
+
+      - name: Scan frontend
+        run: |
+          docker run --rm \
+            -v "$PWD:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+            -t "$ALB_URL/" \
+            -J zap-frontend.json \
+            -r zap-frontend.html
+
+      - name: Scan backend API documentation
+        run: |
+          docker run --rm \
+            -v "$PWD:/zap/wrk/:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py \
+            -t "$ALB_URL/docs" \
+            -J zap-backend.json \
+            -r zap-backend.html
+
+      - name: Upload DAST reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskhub-zap-dast-reports-${{ github.run_attempt }}
+          path: |
+            zap-frontend.json
+            zap-frontend.html
+            zap-backend.json
+            zap-backend.html
+          if-no-files-found: warn
+          retention-days: 30
