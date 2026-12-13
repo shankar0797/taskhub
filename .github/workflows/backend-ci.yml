@@ -133,7 +133,7 @@ jobs:
       - name: Upload Backend SBOM
         uses: actions/upload-artifact@v4
         with:
-          name: taskhub-backend-sbom
+          name: taskhub-backend-sbom-${{ github.run_attempt }}
           path: backend-sbom.cdx.json
           retention-days: 30
 
@@ -151,11 +151,6 @@ jobs:
           syft "$IMAGE" -o cyclonedx-json=backend-sbom.cdx.json
           test -s backend-sbom.cdx.json
 
-      - name: Upload Backend SBOM
-        uses: actions/upload-artifact@v4
-        with:
-          name: taskhub-backend-sbom
-          path: backend-sbom.cdx.json
           retention-days: 30
 
       - name: Push image to ECR
