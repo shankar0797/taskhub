@@ -27,7 +27,9 @@ jobs:
         run: docker pull ghcr.io/zaproxy/zaproxy:stable
 
       - name: Scan frontend
+        id: frontend
         run: |
+          set +e
           docker run --rm \
             -v "$PWD:/zap/wrk/:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
@@ -35,9 +37,16 @@ jobs:
             -t "$ALB_URL/" \
             -J zap-frontend.json \
             -r zap-frontend.html
+          RC=$?
+          echo "$RC" > zap-frontend.exit
+          echo "Frontend ZAP exit code: $RC"
+          exit 0
 
       - name: Scan backend API documentation
+        id: backend
+        if: always()
         run: |
+          set +e
           docker run --rm \
             -v "$PWD:/zap/wrk/:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
@@ -45,6 +54,10 @@ jobs:
             -t "$ALB_URL/docs" \
             -J zap-backend.json \
             -r zap-backend.html
+          RC=$?
+          echo "$RC" > zap-backend.exit
+          echo "Backend ZAP exit code: $RC"
+          exit 0
 
       - name: Upload DAST reports
         if: always()
@@ -54,7 +67,35 @@ jobs:
           path: |
             zap-frontend.json
             zap-frontend.html
+            zap-frontend.exit
             zap-backend.json
             zap-backend.html
+            zap-backend.exit
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Evaluate DAST results
+        if: always()
+        run: |
+          FAILED=0
+
+          for SCAN in frontend backend; do
+            FILE="zap-${SCAN}.exit"
+
+            if [ ! -f "$FILE" ]; then
+              echo "ERROR: ${SCAN} scan did not produce an exit code."
+              FAILED=1
+              continue
+            fi
+
+            RC=$(cat "$FILE")
+            echo "${SCAN} ZAP exit code: $RC"
+
+            case "$RC" in
+              0) echo "${SCAN}: No baseline alerts." ;;
+              2) echo "WARNING: ${SCAN} has warnings. Review its report." ;;
+              *) echo "ERROR: ${SCAN} scan failed or found failures." ; FAILED=1 ;;
+            esac
+          done
+
+          exit "$FAILED"
