@@ -149,3 +149,20 @@ GitHub: [shankar0797](https://github.com/shankar0797)
 ---
 
 *Built through hands-on implementation and continuous learning in AWS Cloud, DevOps, and DevSecOps.*
+
+## Project Screenshots
+
+### TaskHub Frontend
+![TaskHub Frontend](taskhub/docs/screenshots/frontend-home.png)
+
+### Backend API Documentation
+![Backend API Docs](taskhub/docs/screenshots/backend-api-docs.png)
+
+### Frontend CI/CD Pipeline
+![Frontend CI/CD](taskhub/docs/screenshots/frontend-cicd.png)
+
+### Backend CI/CD Pipeline
+![Backend CI/CD](taskhub/docs/screenshots/backend-cicd.png)
+
+### OWASP ZAP DAST Scan
+![OWASP ZAP DAST](taskhub/docs/screenshots/owasp-zap-dast.png)
