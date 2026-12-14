@@ -1,5 +1,12 @@
 ![TaskHub AWS DevSecOps Banner](taskhub-banner.png)
 
+![AWS](https://img.shields.io/badge/AWS-Cloud-orange?logo=amazonaws)
+![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?logo=terraform)
+![Docker](https://img.shields.io/badge/Docker-Containers-2496ED?logo=docker)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-EKS-326CE5?logo=kubernetes)
+![GitHub Actions](https://img.shields.io/badge/GitHub-Actions-2088FF?logo=githubactions)
+![DevSecOps](https://img.shields.io/badge/DevSecOps-Security-green)
+
 # 🚀 TaskHub – AWS DevSecOps Project
 
 ### End-to-End Cloud Infrastructure, CI/CD Automation & DevSecOps Implementation
