@@ -140,6 +140,10 @@ resource "aws_ecs_service" "backend" {
   name            = "${var.project_name}-backend"
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.backend.arn
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
+
   desired_count   = 1
   launch_type     = "FARGATE"
 
@@ -176,6 +180,10 @@ resource "aws_ecs_service" "frontend" {
   name            = "${var.project_name}-frontend"
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.frontend.arn
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
+
   desired_count   = 1
   launch_type     = "FARGATE"
 
