@@ -66,12 +66,13 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-          SONAR_SCANNER_JAVA_OPTS: "-Xmx768m"
+          SONAR_SCANNER_JAVA_OPTS: "-Xmx1024m"
         with:
           args: >
             -X
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
+            -Dsonar.scanner.skipSystemTruststore=true
 
       - name: Install Trivy
         run: |
