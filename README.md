@@ -11,7 +11,41 @@ The project uses Terraform to provision AWS infrastructure and GitHub Actions to
 ## 🏗️ Project Architecture
 
 ```mermaid
-<img width="2034" height="3112" alt="mermaid-diagram" src="https://github.com/user-attachments/assets/db1a6d54-d76d-4e55-8fec-4537fc9a33be" />
+
+## 🏗️ Project Architecture
+
+```mermaid
+flowchart TD
+    A[Developer] --> B[GitHub Repository]
+    B --> C[GitHub Actions CI/CD]
+
+    C --> D[SonarCloud - SAST]
+    D --> E[Trivy Security Scan]
+    E --> F[Docker Build]
+    F --> G[Syft - SBOM]
+    G --> H[Amazon ECR]
+    H --> I[Cosign Image Signing]
+    I --> J[Amazon ECS Fargate]
+
+    K[Terraform] --> L[AWS Infrastructure]
+    L --> M[VPC and Subnets]
+    L --> N[Application Load Balancer]
+    L --> O[ECS Cluster]
+    L --> P[RDS PostgreSQL]
+
+    J --> O
+    O --> Q[Frontend Service]
+    O --> R[Backend Service]
+    Q --> N
+    R --> N
+    R --> P
+
+    N --> S[TaskHub Application]
+    S --> T[OWASP ZAP DAST]
+    O --> U[CloudWatch]
+    U --> V[SNS Alerts]
+```
+
 
 
 ## ☁️ AWS Infrastructure
