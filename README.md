@@ -17,6 +17,12 @@ The project uses **Terraform** to provision AWS infrastructure and **GitHub Acti
 
 ---
 
+## Live Demo
+
+- **Frontend Application:** [Open TaskHub](http://taskhub-dev-alb-242762208.ap-southeast-2.elb.amazonaws.com)
+- **Backend API Documentation:** [Swagger UI](http://taskhub-dev-alb-242762208.ap-southeast-2.elb.amazonaws.com/docs)
+- **Health Check:** [API Health](http://taskhub-dev-alb-242762208.ap-southeast-2.elb.amazonaws.com/health)
+
 ## 🏗️ Project Architecture
 
 ```mermaid
