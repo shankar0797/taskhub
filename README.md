@@ -1,3 +1,5 @@
+![TaskHub AWS DevSecOps Banner](taskhub-banner.png)
+
 # 🚀 TaskHub – AWS DevSecOps Project
 
 ### End-to-End Cloud Infrastructure, CI/CD Automation & DevSecOps Implementation
